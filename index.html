@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wanderbroom</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wanderbroom">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#2b2147;color:#f3e6c8;overflow:hidden;font:700 17px/1.4 Georgia,serif;-webkit-user-select:none;user-select:none;touch-action:none}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;height:100dvh}
+#c{display:block;width:100vw;height:100dvh;background:#2b2147;outline:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+#turn{display:none;margin:0;padding:0 20px;text-align:center}
+@media(orientation:portrait) and (max-width:700px){#c{height:56.25vw}#turn{display:block}}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#2b2147;padding:20px;text-align:center}
+#load h1{margin:0;font-size:clamp(34px,8vw,54px);line-height:1.05}
+#bar{width:min(320px,80vw);height:20px;border:3px solid #17122a;border-radius:10px;background:#1d1733;overflow:hidden}
+#fill{height:100%;width:0;background:#e8b04a}
+#msg{margin:0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="-1"></canvas>
+<p id="turn">Turn your phone sideways for the big picture</p>
+<div id="load"><h1>Wanderbroom</h1><div id="bar"><div id="fill"></div></div><p id="msg">Packing the clouds</p></div>
+<script src="Build/Web.loader.js?v=20261230140758"></script>
+<script>
+{
+const $ = i => document.getElementById(i);
+// Phones and tablets that allow it go full screen with the first tap. iPhones do not allow it for web pages.
+if (document.fullscreenEnabled && matchMedia("(pointer:coarse)").matches) addEventListener("click", () => {
+  document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation.lock("landscape")).catch(() => {});
+}, { once: true });
+// With the ring switch on silent an iPhone also silences web pages. New iPhones can be told: here is something to listen to.
+if (navigator.audioSession) navigator.audioSession.type = "playback";
+// Older ones are convinced by a real player: while it plays (one second of silence, again and again), the game is heard, too.
+const still = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1 ? document.createElement("audio") : null;
+if (still) {
+  const n = 8000, b = new Uint8Array(44 + n).fill(128), d = new DataView(b.buffer), word = (at, s) => [...s].forEach((c, i) => b[at + i] = c.charCodeAt(0));
+  word(0, "RIFF"); d.setUint32(4, 36 + n, true); word(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, n, true); d.setUint32(28, n, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); word(36, "data"); d.setUint32(40, n, true);
+  still.src = "data:audio/wav;base64," + btoa(String.fromCharCode(...b)); still.loop = true; still.setAttribute("playsinline", ""); still.setAttribute("x-webkit-airplay", "deny");
+}
+// The sound of the game stops when the page is put away, and comes back with it: at once, or with the next touch (after a call).
+const Sound = window.AudioContext || window.webkitAudioContext, heard = [];
+if (Sound) window.AudioContext = class extends Sound { constructor(...a) { super(...a); heard.push(this); } };
+const wake = () => {
+  if (document.hidden) return;
+  if (still && still.paused) still.play().catch(() => {});
+  for (const c of heard) if (c.state !== "running") c.resume().catch(() => {});
+};
+for (const e of ["touchend", "pointerup", "click", "keydown"]) addEventListener(e, wake, true);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return wake();
+  if (still) still.pause();
+  for (const c of heard) c.suspend().catch(() => {});
+});
+// The test version, where every land is open: the same page with ?all behind its address.
+const all = /^\?all\b/.test(location.search);
+if (all) document.title += " (everything open)";
+const fail = e => { $("load").style.display = "flex"; $("msg").textContent = "The game could not start: " + (e && e.message || e); };
+createUnityInstance($("c"), {
+  arguments: [].concat(all ? ["-all"] : []),
+  dataUrl: "Build/Web.data?v=20261230140758",
+  frameworkUrl: "Build/Web.framework.js?v=20261230140758",
+  codeUrl: "Build/Web.wasm?v=20261230140758",
+  streamingAssetsUrl: "StreamingAssets",
+  companyName: "Wanderbroom", productName: "Wanderbroom", productVersion: "0.1",
+  devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  showBanner: (m, type) => { if (type === "error") fail(m); }
+}, p => { $("fill").style.width = Math.round(p * 100) + "%"; })
+  .then(() => { $("load").style.display = "none"; }).catch(fail);
+}
+</script>
+</body>
+</html>
